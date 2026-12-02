@@ -4536,7 +4536,29 @@ function interface_configure($interface = "wan", $reloadall = false, $linkupeven
 	return 0;
 }
 
-function interface_track6_configure($interface, $wancfg, $linkupevent = false) {
+/*
+ * Restart the DNS services and DHCPv6/RA after the prefix of one or more
+ * track6 interfaces changed. $interfaces is an interface name or an array of
+ * them, so a caller updating several interfaces restarts each service once.
+ */
+function interface_track6_restart_services($interfaces) {
+	if (!function_exists('services_dhcpd_configure')) {
+		require_once("services.inc");
+	}
+
+	/* restart dns servers (defering dhcpd reload) */
+	if (config_path_enabled('unbound')) {
+		services_unbound_configure(false, $interfaces);
+	}
+	if (config_path_enabled('dnsmasq')) {
+		services_dnsmasq_configure(false);
+	}
+
+	/* reconfigure dhcpdv6 (leaving dhcpdv4 alone) */
+	services_dhcpd_configure("inet6");
+}
+
+function interface_track6_configure($interface, $wancfg, $linkupevent = false, $restart_services = true) {
 	global $g;
 
 	if (!is_array($wancfg)) {
@@ -4588,21 +4610,8 @@ function interface_track6_configure($interface, $wancfg, $linkupevent = false) {
 			break;
 	}
 
-	if ($linkupevent == false && !is_platform_booting()) {
-		if (!function_exists('services_dhcpd_configure')) {
-			require_once("services.inc");
-		}
-
-		/* restart dns servers (defering dhcpd reload) */
-		if (config_path_enabled('unbound')) {
-			services_unbound_configure(false, $interface);
-		}
-		if (config_path_enabled('dnsmasq')) {
-			services_dnsmasq_configure(false);
-		}
-
-		/* reconfigure dhcpdv6 (leaving dhcpdv4 alone) */
-		services_dhcpd_configure("inet6");
+	if ($restart_services && $linkupevent == false && !is_platform_booting()) {
+		interface_track6_restart_services($interface);
 	}
 
 	return 0;
@@ -6328,6 +6337,7 @@ function find_virtual_ip_alias($ip, $bits = null) {
 
 function link_interface_to_track6($int, $action = "") {
 	$list = array();
+	$updated = array();
 	if (empty($int)) {
 		return $list;
 	}
@@ -6338,11 +6348,17 @@ function link_interface_to_track6($int, $action = "") {
 		}
 		if (!empty($ifcfg['ipaddrv6']) && $ifcfg['track6-interface'] == $int) {
 			if ($action == "update") {
-				interface_track6_configure($ifname, $ifcfg);
+				/* restart services once below, not once per interface */
+				interface_track6_configure($ifname, $ifcfg, false, false);
+				$updated[] = $ifname;
 			} elseif ($action == "") {
 				$list[$ifname] = $ifcfg;
 			}
 		}
+	}
+
+	if (!empty($updated) && !is_platform_booting()) {
+		interface_track6_restart_services($updated);
 	}
 	return $list;
 }

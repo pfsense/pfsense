@@ -4943,10 +4943,14 @@ function services_unbound_configure($restart_dhcp = true, $interface = '') {
 		echo "services_unbound_configure() being called $mt\n";
 	}
 
+	/*
+	 * $interface is an interface name or an array of them. Skip the
+	 * restart when Unbound uses none of them.
+	 */
 	if (!empty($interface) && config_path_enabled('unbound') &&
 	    !in_array('all', explode(',', config_get_path('unbound/active_interface', 'all'))) &&
-	    !in_array($interface, explode(',', config_get_path('unbound/active_interface'))) &&
-	    !in_array($interface, explode(',', config_get_path('unbound/outgoing_interface')))) {
+	    empty(array_intersect((array)$interface, explode(',', config_get_path('unbound/active_interface')))) &&
+	    empty(array_intersect((array)$interface, explode(',', config_get_path('unbound/outgoing_interface'))))) {
 		return $return;
 	}
 

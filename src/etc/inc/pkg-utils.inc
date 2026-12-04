@@ -978,7 +978,50 @@ function install_package_xml($package_name) {
 		system_syslogd_start(true);
 	}
 
+	pkg_start_services_stopped_for_upgrade($package_name);
+
 	return true;
+}
+
+/*
+ * File listing the services of a package which were running when the
+ * package was deinstalled as part of an upgrade or reinstall.
+ */
+function pkg_upgrade_services_file($package_name) {
+	return g_get('tmp_path') . "/pkg_upgrade_services." .
+	    basename($package_name);
+}
+
+/*
+ * Start the services which delete_package_xml() stopped during the
+ * deinstall step of an upgrade or reinstall, unless the package started
+ * them itself while syncing its configuration.
+ */
+function pkg_start_services_stopped_for_upgrade($package_name) {
+	$services_file = pkg_upgrade_services_file($package_name);
+	if (!file_exists($services_file)) {
+		return;
+	}
+
+	$services = file($services_file, FILE_IGNORE_NEW_LINES |
+	    FILE_SKIP_EMPTY_LINES);
+	unlink_if_exists($services_file);
+	if (!is_array($services)) {
+		return;
+	}
+
+	foreach ($services as $service) {
+		if (is_service_running($service)) {
+			continue;
+		}
+		update_status(sprintf(gettext("Starting service %s..."),
+		    $service));
+		logger(LOG_NOTICE, localize_text(
+		    "Starting service %s which was running before the package was upgraded.",
+		    $service));
+		start_service($service);
+		update_status(gettext("done.") . "\n");
+	}
 }
 
 function delete_package_xml($package_name, $when = "post-deinstall") {
@@ -1021,6 +1064,7 @@ function delete_package_xml($package_name, $when = "post-deinstall") {
 		/* remove services */
 		if (is_array($pkg_config['service']) && is_array($services)) {
 			update_status(gettext("Services... "));
+			$running_services = array();
 			foreach ($pkg_config['service'] as $service) {
 				if (empty($service)) {
 					continue;
@@ -1032,6 +1076,16 @@ function delete_package_xml($package_name, $when = "post-deinstall") {
 						continue;
 					}
 					if (!is_platform_booting()) {
+						/*
+						 * Remember running services so
+						 * install_package_xml() can start them
+						 * again if this is an upgrade.
+						 */
+						if (($when == "deinstall") &&
+						    is_service_running($service['name'])) {
+							$running_services[] =
+							    $service['name'];
+						}
 						stop_service($service['name']);
 					}
 					if ($service['rcfile']) {
@@ -1046,6 +1100,11 @@ function delete_package_xml($package_name, $when = "post-deinstall") {
 					}
 					config_del_path("installedpackages/service/{$key}");
 				}
+			}
+			if (!empty($running_services)) {
+				file_put_contents(
+				    pkg_upgrade_services_file($package_name),
+				    implode("\n", $running_services) . "\n");
 			}
 			update_status(gettext("done.") . "\n");
 		}
@@ -1123,6 +1182,9 @@ function delete_package_xml($package_name, $when = "post-deinstall") {
 	}
 
 	if ($when == "post-deinstall") {
+		/* the package is being removed, not upgraded */
+		unlink_if_exists(pkg_upgrade_services_file($package_name));
+
 		/* remove config.xml entries */
 		update_status(gettext("Configuration... "));
 		config_del_path("installedpackages/package/{$pkgid}");

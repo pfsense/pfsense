@@ -67,7 +67,7 @@ class FilesystemTest extends TestCase {
 	}
 
 	private function getProvider(): SystemProvider {
-		$cache = new PhpFilesAdapter('filesystem', 10, $this->cacheDir);
+		$cache = new PhpFilesAdapter('filesystem', 0, $this->cacheDir);
 		$key = Strings::webalize(SystemProvider::class . '::_queryFilesystemProvider');
 		$cache->get($key, function () {
 			return self::FILESYSTEMS;
@@ -81,13 +81,14 @@ class FilesystemTest extends TestCase {
 	}
 
 	/**
-	 * A mount's parent is the closest mount point that is a strict prefix of
+	 * A mount's parent is the closest mount point that is a directory ancestor of
 	 * it, and the root has no parent.
 	 */
 	public function test_getParentFilesystemPath(): void {
 		$provider = $this->getProvider();
 
 		$this->assertEquals('/', $provider->_getParentFilesystemPath('/var'));
+		$this->assertSame('/', $provider->_getParentFilesystemPath('/variant'));
 		$this->assertEquals('/', $provider->_getParentFilesystemPath('/tmpfs'));
 		$this->assertEquals('/var', $provider->_getParentFilesystemPath('/var/db'));
 		$this->assertNull($provider->_getParentFilesystemPath('/'));
@@ -171,6 +172,8 @@ class FilesystemTest extends TestCase {
 		$filesystems = $this->getFilesystems();
 
 		$this->assertCount(1, $filesystems->getMounts(array('tmpfs')));
-		$this->assertCount(1, $filesystems->getMounts('tmpfs'));
+		$this->assertSame(['/tmpfs'], $filesystems->getMounts('tmpfs'));
+		$this->assertSame($filesystems->getMounts(), $filesystems->getMounts('ufs', 'tmpfs'));
+		$this->assertCount(2, $filesystems->getNonRootFilesystems(['ufs']));
 	}
 }

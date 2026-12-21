@@ -36,7 +36,7 @@ final class Filesystems {
 
 	private $provider = null;
 
-	public function __construct(AbstractProvider $provider = null) {
+	public function __construct(?AbstractProvider $provider = null) {
 		if (is_null($provider)
 		    || (!($provider instanceof AbstractProvider))) {
 			$provider = new SystemProvider();
@@ -72,29 +72,21 @@ final class Filesystems {
 	}
 
 	public function getNonRootFilesystems(...$types) {
-		/* These are variadic, so $types is empty when called with no
-		 * arguments. Guard the access or PHP emits an undefined key warning. */
-		$types = (isset($types[0]) && is_array($types[0])) ? $types[0] : $types;
-
-		return array_filter($this->getFilesystemsFlattened($types), function ($fs) {
+		return array_filter($this->getFilesystemsFlattened(...$types), function ($fs) {
 			return !$fs->isRoot();
 		});
 	}
 
 	public function getMounts(...$types) {
-		/* These are variadic, so $types is empty when called with no
-		 * arguments. Guard the access or PHP emits an undefined key warning. */
-		$types = (isset($types[0]) && is_array($types[0])) ? $types[0] : $types;
-
 		return array_map(function($fs) {
 			return $fs->getPath();
-		}, $this->getFilesystemsFlattened($types));
+		}, $this->getFilesystemsFlattened(...$types));
 	}
 
 	public function getFilesystemsFlattened(...$types) {
-		/* These are variadic, so $types is empty when called with no
-		 * arguments. Guard the access or PHP emits an undefined key warning. */
-		$types = (isset($types[0]) && is_array($types[0])) ? $types[0] : $types;
+		if (is_array($types[0] ?? null)) {
+			$types = $types[0];
+		}
 
 		$filesystems = [];
 

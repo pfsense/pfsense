@@ -22,26 +22,8 @@
 /*
  * Test bootstrap for running PHPUnit from a source checkout.
  *
- * composer.json maps the pfSense\ namespace to //usr/local/pfSense/include/,
- * which only exists on a built system. On a checkout that path does not
- * resolve, so register a PSR-4 autoloader that points at the in-tree sources.
- * The composer autoloader is still loaded first so vendor packages such as
- * Nette\Utils and Symfony Cache keep working.
+ * Resolve pfSense classes from this checkout even on an installed system.
  */
-
-require_once(__DIR__ . '/../src/usr/local/pfSense/include/vendor/autoload.php');
-
-spl_autoload_register(function (string $class): void {
-	$prefix = 'pfSense\\';
-
-	if (!str_starts_with($class, $prefix)) {
-		return;
-	}
-
-	$relative = substr($class, strlen($prefix));
-	$file = __DIR__ . '/../src/usr/local/pfSense/include/' . str_replace('\\', '/', $relative) . '.php';
-
-	if (file_exists($file)) {
-		require_once($file);
-	}
-});
+$includeDir = __DIR__ . '/../src/usr/local/pfSense/include';
+$loader = require $includeDir . '/vendor/autoload.php';
+$loader->setPsr4('pfSense\\', $includeDir);

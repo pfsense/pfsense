@@ -38,6 +38,7 @@ final class SystemProvider extends AbstractProvider {
 	private const DF_BINARY_PATH = '/bin/df';
 
 	public function getFilesystems() {
+		$filesystems = [];
 		$roots = [];
 
 		foreach ($this->_queryFilesystemProvider() as $filesystem) {
@@ -49,10 +50,10 @@ final class SystemProvider extends AbstractProvider {
 
 			$parent = $this->_getParentFilesystemPath($path);
 
-			$filesystems[$parent]['children'][$path] = &Arrays::getRef($filesystems, $path);
-
 			if (is_null($parent)) {
 				$roots[$path] = $path;
+			} else {
+				$filesystems[$parent]['children'][$path] = &Arrays::getRef($filesystems, $path);
 			}
 		}
 
@@ -72,7 +73,7 @@ final class SystemProvider extends AbstractProvider {
 			$mount = Arrays::get($filesystem, 'mounted-on', '');
 
 			if (!Strings::compare($path, $mount)
-			    && Strings::startsWith($path, $mount)) {
+			    && Strings::startsWith($path, rtrim($mount, '/') . '/')) {
 				return $mount;
 			}
 		}

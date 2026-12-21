@@ -48,19 +48,9 @@ final class Filesystem {
 			return $basename;
 		}
 
-		$parent = $this->getParentPath();
-
-		if (Strings::startsWith($basename, $parent)) {
-			$basename = Strings::substring($basename, Strings::length($parent));
-		}
-
-		/*
-		 * The parent path stops at the separator, so what is left is the
-		 * separator itself followed by the name. Drop it, otherwise a nested
-		 * mount reports '/db' while a top level mount reports 'var'.
-		 */
-		if (Strings::startsWith($basename, '/')) {
-			$basename = Strings::substring($basename, 1);
+		$prefix = rtrim($this->getParentPath(), '/') . '/';
+		if (Strings::startsWith($basename, $prefix)) {
+			return Strings::substring($basename, Strings::length($prefix));
 		}
 
 		return $basename;
@@ -110,7 +100,7 @@ final class Filesystem {
 		return $this->_getProperty('used-percent');
 	}
 
-	public function getHtmlClass(string $prefix = null, $parentPath = false) : string {
+	public function getHtmlClass(?string $prefix = null, $parentPath = false) : string {
 		$parent = $this->getParent();
 
 		$prefix = $this->hasParent() ? "{$parent->getHtmlClass($prefix)}-" : "{$prefix}root";
@@ -120,7 +110,7 @@ final class Filesystem {
 		return Strings::webalize("{$prefix}{$suffix}");
 	}
 
-	public function getParentHtmlClass(string $prefix = null) : string {
+	public function getParentHtmlClass(?string $prefix = null) : string {
 		return $this->getHtmlClass($prefix, true);
 	}
 

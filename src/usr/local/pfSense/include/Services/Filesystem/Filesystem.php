@@ -43,11 +43,14 @@ final class Filesystem {
 
 	public function getBasename() {
 		$basename = $this->getPath();
-		
-		$parent = $this->getParentPath();
 
-		if (Strings::startsWith($basename, $parent)) {
-			$basename = Strings::substring($basename, Strings::length($parent));
+		if (!$this->hasParent()) {
+			return $basename;
+		}
+
+		$prefix = rtrim($this->getParentPath(), '/') . '/';
+		if (Strings::startsWith($basename, $prefix)) {
+			return Strings::substring($basename, Strings::length($prefix));
 		}
 
 		return $basename;
@@ -97,7 +100,7 @@ final class Filesystem {
 		return $this->_getProperty('used-percent');
 	}
 
-	public function getHtmlClass(string $prefix = null, $parentPath = false) : string {
+	public function getHtmlClass(?string $prefix = null, $parentPath = false) : string {
 		$parent = $this->getParent();
 
 		$prefix = $this->hasParent() ? "{$parent->getHtmlClass($prefix)}-" : "{$prefix}root";
@@ -107,7 +110,7 @@ final class Filesystem {
 		return Strings::webalize("{$prefix}{$suffix}");
 	}
 
-	public function getParentHtmlClass(string $prefix = null) : string {
+	public function getParentHtmlClass(?string $prefix = null) : string {
 		return $this->getHtmlClass($prefix, true);
 	}
 

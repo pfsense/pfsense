@@ -216,17 +216,34 @@ if ($_REQUEST['updateme'] && (config_get_path('ntpd/enable', 'enabled') == 'enab
 events.push(function(){
 	// --------------------- Centralized widget refresh system ------------------------------
 
-	var clockTimer;
+	var clockTimer, serverTime, zone, start;
+	var clock = $();
+
+	// Delayed callbacks must not cause the clock to lose time.
+	function updateClock() {
+		clearTimeout(clockTimer);
+		if (document.hidden || !clock.length) {
+			return;
+		}
+
+		var now = new Date(serverTime + (performance.now() - start));
+		var minutes = String(now.getUTCMinutes()).padStart(2, '0');
+		var seconds = String(now.getUTCSeconds()).padStart(2, '0');
+
+		clock.text(now.getUTCHours() + ':' + minutes + ':' + seconds + ' ' + zone);
+		clockTimer = setTimeout(updateClock, 1000 - now.getUTCMilliseconds());
+	}
+
+	// Resume from the last sample while the dashboard requests a fresh one.
+	document.addEventListener('visibilitychange', updateClock);
 
 	// Callback function called by refresh system when data is retrieved
 	function ntp_callback(s) {
 		var rows = $(s).filter('tr');
-		var serverTime = rows.first().data('time');
-		var zone = rows.first().data('zone');
-		var start = performance.now();
-		var clock = $('[id="ntpStatusClock"]');
+		serverTime = rows.first().data('time');
+		zone = rows.first().data('zone');
+		start = performance.now();
 
-		clearTimeout(clockTimer);
 		if (clock.length && serverTime !== undefined) {
 			// Keep the clock in place while replacing the peer and GPS rows.
 			var clockRow = clock.closest('tr');
@@ -235,20 +252,6 @@ events.push(function(){
 		} else {
 			$('[id="ntpstatus"] tbody').empty().append(rows);
 			clock = $('[id="ntpStatusClock"]');
-		}
-
-		if (!clock.length) {
-			return;
-		}
-
-		// Delayed callbacks must not cause the clock to lose time.
-		function updateClock() {
-			var now = new Date(serverTime + (performance.now() - start));
-			var minutes = String(now.getUTCMinutes()).padStart(2, '0');
-			var seconds = String(now.getUTCSeconds()).padStart(2, '0');
-
-			clock.text(now.getUTCHours() + ':' + minutes + ':' + seconds + ' ' + zone);
-			clockTimer = setTimeout(updateClock, 1000 - now.getUTCMilliseconds());
 		}
 
 		updateClock();
@@ -267,6 +270,7 @@ events.push(function(){
 	ntpObject.callback = ntp_callback;
 	ntpObject.parms = postdata;
 	ntpObject.freq = 60;
+	ntpObject.refreshOnVisible = true;
 
 	// Register the AJAX object
 	register_ajax(ntpObject);

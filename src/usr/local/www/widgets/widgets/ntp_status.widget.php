@@ -144,16 +144,14 @@ if ($_REQUEST['updateme'] && (config_get_path('ntpd/enable', 'enabled') == 'enab
 			}
 		}
 	}
-?>
 
-<table id="ntp_status_widget" class="table table-striped table-hover">
-<?php if (config_get_path('ntpd/enable', 'enabled') == 'enabled'): ?>
-	<tr>
+	// Send the firewall's wall time in milliseconds, including its UTC offset.
+	$now = date_create();
+	$server_time = $now->format('Uv') + $now->getOffset() * 1000;
+?>
+	<tr data-time="<?=$server_time?>" data-zone="<?=htmlspecialchars($now->format('T'))?>">
 		<th><?=gettext('Server Time')?></th>
-		<td id="ClockTime">
-			<!-- will be replaced by javascript -->
-			<span id="ntpStatusClock"></span>
-		</td>
+		<td id="ClockTime"><span id="ntpStatusClock"></span></td>
 	</tr>
 	<tr>
 		<th><?=gettext('Sync Source')?></th>
@@ -189,45 +187,17 @@ if ($_REQUEST['updateme'] && (config_get_path('ntpd/enable', 'enabled') == 'enab
 			</tr>
 		<?php endif; ?>
 	<?php endif; ?>
-<?php else: ?>
+<?php
+	exit;
+} elseif ($_REQUEST['updateme']) {
+?>
 	<tr>
 		<td class="text-danger"><?=gettext('NTP Server is disabled')?></td>
 	</tr>
-<?php endif; ?>
-</table>
-
 <?php
 	exit;
 }
 ?>
-<?php if ($widget_first_instance): ?>
-<script type="text/javascript">
-//<![CDATA[
-// Have to convert the date to UTC time to match the PHP clock not the local client clock.
-function convertDateToUTC(date,offset) {
-	var hours_offset = offset/3600;
-	var minute_offset = (offset % 3600)/60;
-	var d = new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), date.getUTCHours() + hours_offset, date.getUTCMinutes() + minute_offset, date.getUTCSeconds())
-	return d;
-}
-
-var ntp_d = convertDateToUTC(new Date('<?=date_format(date_create(), 'c')?>'), '<?=date('Z')?>');
-var tz = '<?=date('T');?>';
-setInterval(function() {
-	ntp_d.setSeconds(ntp_d.getSeconds() + 1);
-	var thisSecond = ntp_d.getSeconds();
-	var thisMinute = ntp_d.getMinutes();
-	var thisHour = ntp_d.getHours();
-
-	// Add leading zeros to minutes and seconds as required
-	thisMinute = thisMinute < 10 ? "0" + thisMinute : thisMinute;
-	thisSecond = thisSecond < 10 ? "0" + thisSecond : thisSecond;
-
-	$('[id="ntpStatusClock"]').html(thisHour +':' + thisMinute + ':' + thisSecond + ' ' + tz);
-}, 1000);
-//]]>
-</script>
-<?php endif; ?>
 <table id="ntpstatus" class="table table-striped table-hover">
 	<tbody>
 		<tr>
@@ -246,9 +216,45 @@ setInterval(function() {
 events.push(function(){
 	// --------------------- Centralized widget refresh system ------------------------------
 
+	var clockTimer, serverTime, zone, start;
+	var clock = $();
+
+	// Delayed callbacks must not cause the clock to lose time.
+	function updateClock() {
+		clearTimeout(clockTimer);
+		if (document.hidden || !clock.length) {
+			return;
+		}
+
+		var now = new Date(serverTime + (performance.now() - start));
+		var minutes = String(now.getUTCMinutes()).padStart(2, '0');
+		var seconds = String(now.getUTCSeconds()).padStart(2, '0');
+
+		clock.text(now.getUTCHours() + ':' + minutes + ':' + seconds + ' ' + zone);
+		clockTimer = setTimeout(updateClock, 1000 - now.getUTCMilliseconds());
+	}
+
+	// Resume from the last sample while the dashboard requests a fresh one.
+	document.addEventListener('visibilitychange', updateClock);
+
 	// Callback function called by refresh system when data is retrieved
 	function ntp_callback(s) {
-		$('[id="ntpstatus"]').prop('innerHTML', s);
+		var rows = $(s).filter('tr');
+		serverTime = rows.first().data('time');
+		zone = rows.first().data('zone');
+		start = performance.now();
+
+		if (clock.length && serverTime !== undefined) {
+			// Keep the clock in place while replacing the peer and GPS rows.
+			var clockRow = clock.closest('tr');
+			clockRow.nextAll().remove();
+			clockRow.after(rows.slice(1));
+		} else {
+			$('[id="ntpstatus"] tbody').empty().append(rows);
+			clock = $('[id="ntpStatusClock"]');
+		}
+
+		updateClock();
 	}
 
 	// POST data to send via AJAX
@@ -264,6 +270,7 @@ events.push(function(){
 	ntpObject.callback = ntp_callback;
 	ntpObject.parms = postdata;
 	ntpObject.freq = 60;
+	ntpObject.refreshOnVisible = true;
 
 	// Register the AJAX object
 	register_ajax(ntpObject);

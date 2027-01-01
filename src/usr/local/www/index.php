@@ -613,7 +613,13 @@ events.push(function() {
 	ajaxtimeout = false;
 
 	function make_ajax_call(wd) {
-		$.ajax({
+		// A scheduled refresh can coincide with the tab becoming visible.
+		if (wd.refreshOnVisible && (document.hidden || wd.pending)) {
+			return;
+		}
+
+		var request = $.ajax({
+			timeout: wd.refreshOnVisible ? wd.freq * 1000 : undefined,
 			type: 'POST',
 			url: wd.url,
 			dataType: 'html',
@@ -634,11 +640,33 @@ events.push(function() {
 
 			},
 
-			error: function(e){
-				console.log("Error: " + e);
+			error: function(e, status){
+				if (status !== 'abort') {
+					console.log("Error: " + e);
+				}
 			}
 		});
+
+		if (wd.refreshOnVisible) {
+			wd.pending = request;
+			request.always(function() {
+				wd.pending = null;
+			});
+		}
 	}
+
+	document.addEventListener('visibilitychange', function() {
+		ajaxspecs.forEach(function(wd) {
+			if (!wd.refreshOnVisible) {
+				return;
+			}
+			if (!document.hidden) {
+				make_ajax_call(wd);
+			} else if (wd.pending) {
+				wd.pending.abort();
+			}
+		});
+	});
 
 	function execute_ajax_call(item){
 		if ((ajaxcntr % item.freq) === 0) {
